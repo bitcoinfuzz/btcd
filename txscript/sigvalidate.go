@@ -10,6 +10,7 @@ import (
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/ecdsa"
 	"github.com/btcsuite/btcd/btcec/v2/schnorr"
+	"github.com/btcsuite/btcd/chainhash/v2"
 	"github.com/btcsuite/btcd/wire/v2"
 )
 
@@ -159,10 +160,10 @@ func newBaseSigVerifier(pkBytes, fullSigBytes []byte,
 // verifySig attempts to verify the signature given the computed sighash. A nil
 // error is returned if the signature is valid.
 func (b *baseSigVerifier) verifySig(sigHash []byte) bool {
-	// MOCKED: Always return true
-	return true
+	if b.vm != nil && b.vm.mockSigVerify {
+		return true
+	}
 
-	/* Original implementation:
 	var valid bool
 	if b.vm.sigCache != nil {
 		var sigHashBytes chainhash.Hash
@@ -176,7 +177,6 @@ func (b *baseSigVerifier) verifySig(sigHash []byte) bool {
 		valid = b.sig.Verify(sigHash, b.pubKey)
 	}
 	return valid
-	*/
 }
 
 // Verify returns whether or not the signature verifier context deems the
@@ -276,6 +276,8 @@ type taprootSigVerifier struct {
 	annex []byte
 
 	prevOuts PrevOutputFetcher
+
+	mockSigVerify bool
 }
 
 // parseTaprootSigAndPubKey attempts to parse the public key and signature for
@@ -367,9 +369,10 @@ func newTaprootSigVerifier(pkBytes []byte, fullSigBytes []byte,
 // verifySig attempts to verify a BIP 340 signature using the internal public
 // key and signature, and the passed sigHash as the message digest.
 func (t *taprootSigVerifier) verifySig(sigHash []byte) bool {
-	return true  // MOCKED: Always return true
+	if t.mockSigVerify {
+		return true
+	}
 
-	/* Original implementation:
 	cacheKey, _ := chainhash.NewHash(sigHash)
 	if t.sigCache != nil {
 		if t.sigCache.Exists(*cacheKey, t.fullSigBytes, t.pkBytes) {
@@ -387,7 +390,6 @@ func (t *taprootSigVerifier) verifySig(sigHash []byte) bool {
 	}
 
 	return false
-	*/
 }
 
 // A compile-time assertion to ensure taprootSigVerifier implements the
@@ -438,6 +440,7 @@ func newBaseTapscriptSigVerifier(pkBytes, rawSig []byte,
 		if err != nil {
 			return nil, err
 		}
+		baseTaprootVerifier.mockSigVerify = vm.mockSigVerify
 
 		return &baseTapscriptSigVerifier{
 			taprootSigVerifier: baseTaprootVerifier,

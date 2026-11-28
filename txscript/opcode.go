@@ -1085,36 +1085,36 @@ func opcodeCheckLockTimeVerify(op *opcode, data []byte, vm *Engine) error {
 		return scriptError(ErrNegativeLockTime, str)
 	}
 
-	// The lock time field of a transaction is either a block height at
-	// which the transaction is finalized or a timestamp depending on if the
-	// value is before the txscript.LockTimeThreshold.  When it is under the
-	// threshold it is a block height.
-	/*
-	err = verifyLockTime(int64(vm.tx.LockTime), LockTimeThreshold,
-		int64(lockTime))
-	if err != nil {
-		return err
-	}*/
+	if !vm.mockSigVerify {
+		// The lock time field of a transaction is either a block height at
+		// which the transaction is finalized or a timestamp depending on if the
+		// value is before the txscript.LockTimeThreshold.  When it is under the
+		// threshold it is a block height.
+		err = verifyLockTime(int64(vm.tx.LockTime), LockTimeThreshold,
+			int64(lockTime))
+		if err != nil {
+			return err
+		}
 
-	// The lock time feature can also be disabled, thereby bypassing
-	// OP_CHECKLOCKTIMEVERIFY, if every transaction input has been finalized by
-	// setting its sequence to the maximum value (wire.MaxTxInSequenceNum).  This
-	// condition would result in the transaction being allowed into the blockchain
-	// making the opcode ineffective.
-	//
-	// This condition is prevented by enforcing that the input being used by
-	// the opcode is unlocked (its sequence number is less than the max
-	// value).  This is sufficient to prove correctness without having to
-	// check every input.
-	//
-	// NOTE: This implies that even if the transaction is not finalized due to
-	// another input being unlocked, the opcode execution will still fail when the
-	// input being used by the opcode is locked.
-	/*
-	if vm.tx.TxIn[vm.txIdx].Sequence == wire.MaxTxInSequenceNum {
-		return scriptError(ErrUnsatisfiedLockTime,
-			"transaction input is finalized")
-	}*/
+		// The lock time feature can also be disabled, thereby bypassing
+		// OP_CHECKLOCKTIMEVERIFY, if every transaction input has been finalized by
+		// setting its sequence to the maximum value (wire.MaxTxInSequenceNum).  This
+		// condition would result in the transaction being allowed into the blockchain
+		// making the opcode ineffective.
+		//
+		// This condition is prevented by enforcing that the input being used by
+		// the opcode is unlocked (its sequence number is less than the max
+		// value).  This is sufficient to prove correctness without having to
+		// check every input.
+		//
+		// NOTE: This implies that even if the transaction is not finalized due to
+		// another input being unlocked, the opcode execution will still fail when the
+		// input being used by the opcode is locked.
+		if vm.tx.TxIn[vm.txIdx].Sequence == wire.MaxTxInSequenceNum {
+			return scriptError(ErrUnsatisfiedLockTime,
+				"transaction input is finalized")
+		}
+	}
 
 	return nil
 }
@@ -1169,31 +1169,32 @@ func opcodeCheckSequenceVerify(op *opcode, data []byte, vm *Engine) error {
 	if sequence&int64(wire.SequenceLockTimeDisabled) != 0 {
 		return nil
 	}
-	/*
-	// Transaction version numbers not high enough to trigger CSV rules must
-	// fail.
-	if uint32(vm.tx.Version) < 2 {
-		str := fmt.Sprintf("invalid transaction version: %d",
-			vm.tx.Version)
-		return scriptError(ErrUnsatisfiedLockTime, str)
-	}
+	if !vm.mockSigVerify {
+		// Transaction version numbers not high enough to trigger CSV rules must
+		// fail.
+		if uint32(vm.tx.Version) < 2 {
+			str := fmt.Sprintf("invalid transaction version: %d",
+				vm.tx.Version)
+			return scriptError(ErrUnsatisfiedLockTime, str)
+		}
 
-	// Sequence numbers with their most significant bit set are not
-	// consensus constrained. Testing that the transaction's sequence
-	// number does not have this bit set prevents using this property
-	// to get around a CHECKSEQUENCEVERIFY check.
-	txSequence := int64(vm.tx.TxIn[vm.txIdx].Sequence)
-	if txSequence&int64(wire.SequenceLockTimeDisabled) != 0 {
-		str := fmt.Sprintf("transaction sequence has sequence "+
-			"locktime disabled bit set: 0x%x", txSequence)
-		return scriptError(ErrUnsatisfiedLockTime, str)
-	}
+		// Sequence numbers with their most significant bit set are not
+		// consensus constrained. Testing that the transaction's sequence
+		// number does not have this bit set prevents using this property
+		// to get around a CHECKSEQUENCEVERIFY check.
+		txSequence := int64(vm.tx.TxIn[vm.txIdx].Sequence)
+		if txSequence&int64(wire.SequenceLockTimeDisabled) != 0 {
+			str := fmt.Sprintf("transaction sequence has sequence "+
+				"locktime disabled bit set: 0x%x", txSequence)
+			return scriptError(ErrUnsatisfiedLockTime, str)
+		}
 
-	// Mask off non-consensus bits before doing comparisons.
-	lockTimeMask := int64(wire.SequenceLockTimeIsSeconds |
-		wire.SequenceLockTimeMask)
-	return verifyLockTime(txSequence&lockTimeMask,
-		wire.SequenceLockTimeIsSeconds, sequence&lockTimeMask)*/
+		// Mask off non-consensus bits before doing comparisons.
+		lockTimeMask := int64(wire.SequenceLockTimeIsSeconds |
+			wire.SequenceLockTimeMask)
+		return verifyLockTime(txSequence&lockTimeMask,
+			wire.SequenceLockTimeIsSeconds, sequence&lockTimeMask)
+	}
 	return nil
 }
 

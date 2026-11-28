@@ -240,6 +240,7 @@ type Engine struct {
 	sigCache       *SigCache
 	hashCache      *TxSigHashes
 	prevOutFetcher PrevOutputFetcher
+	mockSigVerify  bool
 
 	// The following fields handle keeping track of the current execution state
 	// of the engine.
@@ -698,9 +699,10 @@ func (vm *Engine) verifyWitnessProgram(witness wire.TxWitness) error {
 			// removing the annex), we'll do normal taproot
 			// keyspend validation.
 			rawSig := witness[0]
-			err := VerifyTaprootKeySpend(
+			err := verifyTaprootKeySpend(
 				vm.witnessProgram, rawSig, &vm.tx, vm.txIdx,
 				vm.prevOutFetcher, vm.hashCache, vm.sigCache,
+				vm.mockSigVerify,
 			)
 			if err != nil {
 				// TODO(roasbeef): proper error
@@ -1121,17 +1123,23 @@ func copyStack(stk [][]byte) [][]byte {
 	return c
 }
 
+// SetMockVerification toggles mocked signature and locktime verification for
+// script fuzz targets that do not provide full transaction context.
+func (vm *Engine) SetMockVerification(mock bool) {
+	vm.mockSigVerify = mock
+}
+
 func (vm *Engine) EvalScript() (err error) {
-    for vm.scriptIdx <= len(vm.scripts[1]) {
-	done, err := vm.Step()
-	if err != nil {
-	    return err
+	for vm.scriptIdx <= len(vm.scripts[1]) {
+		done, err := vm.Step()
+		if err != nil {
+			return err
+		}
+		if done {
+			break
+		}
 	}
-	if done {
-	    break
-	}
-    }
-    return nil
+	return nil
 }
 
 // Execute will execute all scripts in the script engine and return either nil
